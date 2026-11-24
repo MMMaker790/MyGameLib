@@ -16,6 +16,13 @@ public:
 	Texture();
 	~Texture();
 
+	// コピーは禁止（二重解放を防ぐ）
+    Texture(const Texture&) = delete;
+    Texture& operator=(const Texture&) = delete;
+    // ムーブは許可
+    Texture(Texture&& other) noexcept;
+    Texture& operator=(Texture&& other) noexcept;
+
 	// 読込・解放
 	bool Load(const std::string &fileName);
 	void Unload();

@@ -26,7 +26,7 @@ bool PostProcessBuffer::Create(float width, float height)
         // カラーテクスチャの作成
         Texture tex;
         tex.CreateForRendering(static_cast<int>(width), static_cast<int>(height), GL_RGBA);
-        mBuffers[i].Texture = tex;
+        mBuffers[i].Texture = std::move(tex);
 
         // FBOにテクスチャをアタッチ
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, mBuffers[i].Texture.GetTextureID(), 0);

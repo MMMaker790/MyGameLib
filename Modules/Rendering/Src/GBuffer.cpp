@@ -32,7 +32,7 @@ bool GBuffer::Create(int width, int height)
 		// レンダリング用に作成
 		Texture tex;
 		tex.CreateForRendering(width, height, GL_RGB32F);
-		mTextures.emplace_back(tex);
+		mTextures.emplace_back(std::move(tex));
 		// フレームバッファにアタッチ
 		glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, tex.GetTextureID(), 0);
 	}

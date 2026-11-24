@@ -3,6 +3,9 @@
 #include <GL/glew.h>
 #include <type_traits>
 
+// NOTE: 仮
+#include <iostream>
+
 OpenGLRendererBackend::~OpenGLRendererBackend()
 {
 }
@@ -243,18 +246,18 @@ void OpenGLRendererBackend::DrawFrame(const FrameDrawInfo &drawInfo)
         //DrawEffects(sceneDrawInfo);
         //Draw3DSprites(sceneDrawInfo);
         //Draw2DSprites(sceneDrawInfo);
-        DrawPostProcess(sceneDrawInfo.PostProcessDrawInfos);
+        //DrawPostProcess(sceneDrawInfo.PostProcessDrawInfos);
         //DrawUI(sceneDrawInfo);
 
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, mPostProcessBuffer.GetReadBufferID());
+        // glActiveTexture(GL_TEXTURE0);
+        // glBindTexture(GL_TEXTURE_2D, mPostProcessBuffer.GetReadBufferID());
 
-        glDisable(GL_DEPTH_TEST);
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        // glDisable(GL_DEPTH_TEST);
+        // glEnable(GL_BLEND);
+        // glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-        // 描画
-        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
+        // // 描画
+        // glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
     }
 
     // バッファのスワップ
@@ -266,7 +269,9 @@ void OpenGLRendererBackend::DrawMesh(
     const Matrix4 &proj, 
     const std::vector<Renderer::MeshDrawInfo> &drawInfo)
 {
-    glBindFramebuffer(GL_FRAMEBUFFER, mGBuffer.GetBufferID());
+    //glBindFramebuffer(GL_FRAMEBUFFER, mGBuffer.GetBufferID());
+    // NOTE: 仮
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
     // バッファのクリア
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);

@@ -124,7 +124,7 @@ bool Draw(Renderer& renderer, SDL_Window* window, ResourceID meshID, ResourceID 
     Renderer::MeshDrawInfo meshDrawInfo;
     meshDrawInfo.MeshID = meshID;
     meshDrawInfo.TextureIdx = 0; // 使用するテクスチャのインデックスを指定
-    Vector3 position(0.0f, 0.0f, -5.0f); // モデルの位置
+    Vector3 position(0.0f, 0.0f, 10.0f); // モデルの位置
     Matrix4 translationMatrix = Matrix4::CreateTranslation(position);
     meshDrawInfo.WorldTransform = translationMatrix;
 
@@ -136,7 +136,7 @@ bool Draw(Renderer& renderer, SDL_Window* window, ResourceID meshID, ResourceID 
     renderer.DrawMesh(meshDrawInfo);
 
     Vector3 cameraPosition(0.0f, 0.0f, 0.0f);
-    Vector3 cameraTarget(0.0f, 0.0f, -1.0f);
+    Vector3 cameraTarget(0.0f, 0.0f, 1.0f);
     Vector3 cameraUp(0.0f, 1.0f, 0.0f);
     Matrix4 viewMatrix = Matrix4::CreateLookAt(cameraPosition, cameraTarget, cameraUp);
     float fov = Math::ToRadians(45.0f); // ラジアンに変換

@@ -17,6 +17,36 @@ Texture::~Texture()
 	Unload();
 }
 
+// ムーブコンストラクタ
+Texture::Texture(Texture&& other) noexcept
+    : mTextureID(other.mTextureID)
+    , mWidth(other.mWidth)
+    , mHeight(other.mHeight)
+    , mFileName(std::move(other.mFileName))
+{
+    // 移動元の ID を 0 にして、デストラクタで削除されないようにする！
+    other.mTextureID = 0;
+    other.mWidth = 0;
+    other.mHeight = 0;
+}
+// ムーブ代入演算子
+Texture& Texture::operator=(Texture&& other) noexcept
+{
+    if (this != &other)
+    {
+        Unload(); // 既存のリソースを破棄
+        mTextureID = other.mTextureID;
+        mWidth = other.mWidth;
+        mHeight = other.mHeight;
+        mFileName = std::move(other.mFileName);
+        // 移動元の ID を 0 にリセット
+        other.mTextureID = 0;
+        other.mWidth = 0;
+        other.mHeight = 0;
+    }
+    return *this;
+}
+
 bool Texture::Load(const std::string& fileName)
 {
 	mFileName = fileName;
@@ -27,7 +57,6 @@ bool Texture::Load(const std::string& fileName)
 	
 	if (image == nullptr)
 	{
-		//SDL_Log("Failed to load image %s: %s", fileName.c_str(), stbi_failure_reason());
 		return false;
 	}
 	
