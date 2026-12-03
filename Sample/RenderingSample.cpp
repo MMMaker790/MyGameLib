@@ -7,10 +7,26 @@
 const int WINDOW_WIDTH = 800;
 const int WINDOW_HEIGHT = 600;
 
+const std::string SAMPLE_MODEL_FLOOR    = "./RenderingSample/SampleFloorModel.json";
+const std::string SAMPLE_MODEL_WALL     = "./RenderingSample/SampleWallModel.json";
+const std::string SAMPLE_MODEL_SKIN     = "./RenderingSample/SampleSkinModel.json";
+
+struct Object
+{
+    ResourceID mID;
+    Vector3 mPos;
+    Quaternion mRot;
+    float mScale;
+};
+Object SkinModel;
+Object FloorModel;
+Object WallModel[3];
+
 bool Initialize(SDL_Window*& window, Renderer& renderer);
 bool LoadModel(Renderer& renderer, const std::string& modelFileName, ResourceID& outMeshID);
 bool LoadShader(Renderer& renderer, const std::string& vertFileName, const std::string& fragFileName, ResourceID& outShaderID);
-bool Draw(Renderer& renderer, SDL_Window* window, ResourceID meshID, ResourceID shaderID);
+bool SetData(Renderer& renderer);
+void Draw(Renderer& renderer, SDL_Window* window, ResourceID shaderID);
 
 int main(int argc, char* argv[])
 {
@@ -24,17 +40,16 @@ int main(int argc, char* argv[])
         return -1;
     }
 
-    ResourceID meshID;
-    if (!LoadModel(renderer, "./RenderingSample/SampleModel.json", meshID))
-    {
-        std::cout << "Failed to load model" << std::endl;
-        return -1;
-    }
-
     ResourceID shaderID;
     if (!LoadShader(renderer, "./RenderingSample/SampleShader.vert", "./RenderingSample/SampleShader.frag", shaderID))
     {
         std::cout << "Failed to load shader" << std::endl;
+        return -1;
+    }
+
+    if (!SetData(renderer))
+    {
+        std::cout << "Failed to SetData" << std::endl;
         return -1;
     }
 
@@ -51,7 +66,7 @@ int main(int argc, char* argv[])
         }
 
         // 描画処理
-        Draw(renderer, window, meshID, shaderID);
+        Draw(renderer, window, shaderID);
     }
 
     return 0;
@@ -119,21 +134,114 @@ bool LoadShader(Renderer& renderer, const std::string& vertFileName, const std::
     return true;
 }
 
-bool Draw(Renderer& renderer, SDL_Window* window, ResourceID meshID, ResourceID shaderID)
+bool SetData(Renderer& renderer)
 {
-    Renderer::MeshDrawInfo meshDrawInfo;
-    meshDrawInfo.MeshID = meshID;
-    meshDrawInfo.TextureIdx = 0; // 使用するテクスチャのインデックスを指定
-    Vector3 position(0.0f, 0.0f, 10.0f); // モデルの位置
-    Matrix4 translationMatrix = Matrix4::CreateTranslation(position);
-    meshDrawInfo.WorldTransform = translationMatrix;
+    // SkinModel
+    {
+        if (!LoadModel(renderer, SAMPLE_MODEL_SKIN, SkinModel.mID))
+        {
+            std::cout << "Failed to load model" << std::endl;
+            return false;
+        }
 
+        SkinModel.mPos = Vector3(0.0f, -0.5f, 3.0f);
+
+        // モデル座標系 (up=+Z, front=+X) → レンダラー座標系 (up=+Y, front=-Z) の変換
+        // up(+Z) → up(+X)
+        Quaternion qFront(Vector3::UnitY, -Math::PiOver2);
+        // up(+X) → up(+Y)
+        Quaternion qUp(Vector3::UnitZ, -Math::PiOver2);
+        // Yを軸に反転
+        Quaternion qY180(Vector3::UnitY, Math::Pi);
+
+        Quaternion qTmp = Quaternion::Concatenate(qFront, qUp);
+        SkinModel.mRot = Quaternion::Concatenate(qTmp, qY180);
+
+        SkinModel.mScale = 1.0f;
+    }
+
+    // FloorModel
+    {
+        if (!LoadModel(renderer, SAMPLE_MODEL_FLOOR, FloorModel.mID))
+        {
+            std::cout << "Failed to load model" << std::endl;
+            return false;
+        }
+
+        FloorModel.mPos = Vector3(0.0f, -0.75f, 3.0f);
+
+        FloorModel.mRot = Quaternion(Vector3::UnitX, Math::PiOver2);
+
+        FloorModel.mScale = 1.0f;
+    }
+
+    // WallModel
+    {
+        for (auto& wall : WallModel)
+        {
+            if (!LoadModel(renderer, SAMPLE_MODEL_WALL, wall.mID))
+            {
+                std::cout << "Failed to load model" << std::endl;
+                return false;
+            }
+
+            wall.mScale = 1.0f;
+        }
+
+        WallModel[0].mPos = Vector3(0.0f, 1.5f, 5.5f);
+        WallModel[0].mRot = Quaternion(Vector3::UnitZ, Math::PiOver2);
+
+        WallModel[1].mPos = Vector3(2.0f, 1.5f, 3.0f);
+        WallModel[1].mRot = Quaternion(Vector3::UnitY, Math::PiOver2);
+
+        WallModel[2].mPos = Vector3(-2.0f, 1.5f, 3.0f);
+        WallModel[2].mRot = Quaternion(Vector3::UnitY, -Math::PiOver2);
+    }
+
+    return true;
+}
+
+void Draw(Renderer& renderer, SDL_Window* window, ResourceID shaderID)
+{
+    // Skin
+    Renderer::MeshDrawInfo meshDrawInfo;
+    meshDrawInfo.MeshID = SkinModel.mID;
+    meshDrawInfo.TextureIdx = 0;
+    Matrix4 rotMatrix = Matrix4::CreateFromQuaternion(SkinModel.mRot);
+    Matrix4 worldMatrix;
+    worldMatrix = Matrix4::CreateScale(SkinModel.mScale);
+    worldMatrix *= rotMatrix;
+    worldMatrix *= Matrix4::CreateTranslation(SkinModel.mPos);
+    meshDrawInfo.WorldTransform = worldMatrix;
     meshDrawInfo.ShaderID = shaderID;
     meshDrawInfo.ShaderParams = {
-        Renderer::ShaderParameter("uWorldTransform", translationMatrix),
+        Renderer::ShaderParameter("uWorldTransform", worldMatrix),
     };
-
     renderer.DrawMesh(meshDrawInfo);
+
+    // Floor
+    meshDrawInfo.MeshID = FloorModel.mID;
+    rotMatrix = Matrix4::CreateFromQuaternion(FloorModel.mRot);
+    worldMatrix = Matrix4::CreateScale(FloorModel.mScale);
+    worldMatrix *= rotMatrix;
+    worldMatrix *= Matrix4::CreateTranslation(FloorModel.mPos);
+    meshDrawInfo.ShaderParams = {
+        Renderer::ShaderParameter("uWorldTransform", worldMatrix),
+    };
+    renderer.DrawMesh(meshDrawInfo);
+
+    // Wall
+    for (const auto& wall : WallModel)
+    {
+        meshDrawInfo.MeshID = wall.mID;
+        worldMatrix = Matrix4::CreateScale(wall.mScale);
+        worldMatrix *= Matrix4::CreateFromQuaternion(wall.mRot);
+        worldMatrix *= Matrix4::CreateTranslation(wall.mPos);
+        meshDrawInfo.ShaderParams = {
+            Renderer::ShaderParameter("uWorldTransform", worldMatrix),
+        };
+        renderer.DrawMesh(meshDrawInfo);
+    }
 
     Vector3 cameraPosition(0.0f, 0.0f, 0.0f);
     Vector3 cameraTarget(0.0f, 0.0f, 1.0f);
@@ -151,6 +259,4 @@ bool Draw(Renderer& renderer, SDL_Window* window, ResourceID meshID, ResourceID 
     renderer.DrawScene(viewMatrix, projectionMatrix);
 
     renderer.Draw(window);
-
-    return true;
 }
