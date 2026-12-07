@@ -94,5 +94,9 @@ private:
     ResourceID mSphereMesh;
     // シェーダー(ライトの描画等で使用)
     ResourceID mLightShader;
+
+    // スクリーンクアッドの頂点配列
+    VertexArray mScreenQuadVertexArray;
+    bool CreateScreenQuadVertexArray();
     
 };

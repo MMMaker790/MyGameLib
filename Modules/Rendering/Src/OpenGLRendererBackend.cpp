@@ -3,6 +3,95 @@
 #include <GL/glew.h>
 #include <type_traits>
 
+// OpenGLのステートを元に戻すRAIIガード
+// 各Draw関数の先頭で宣言することで、早期returnやcontinue時でも確実に元の状態に戻せる
+struct GLStateGuard
+{
+    GLint       boundFramebuffer        = 0;
+    GLint       boundReadFramebuffer    = 0;
+    GLint       boundDrawFramebuffer    = 0;
+    GLfloat     clearColor[4]           = { 0.0f, 0.0f, 0.0f, 0.0f };
+    GLboolean   depthTest               = GL_FALSE;
+    GLboolean   depthMask               = GL_FALSE;
+    GLenum      depthFunc               = GL_LESS;
+    GLboolean   blend                   = GL_FALSE;
+    GLenum      blendSrcRGB             = 0;
+    GLenum      blendDstRGB             = 0;
+    GLenum      blendSrcAlpha           = 0;
+    GLenum      blendDstAlpha           = 0;
+    GLboolean   cullFace                = GL_FALSE;
+    GLenum      cullFaceMode            = GL_BACK;
+    GLenum      activeTexture           = GL_TEXTURE0;
+    GLint       textureBinding2D        = 0;
+    GLint       vertexArrayBinding      = 0;
+    GLint       currentProgram          = 0;
+
+    GLStateGuard() { Save(); }
+    ~GLStateGuard() { Restore(); }
+
+    void Save()
+    {
+        glGetIntegerv   (GL_FRAMEBUFFER_BINDING         , &boundFramebuffer                         );
+        glGetIntegerv   (GL_READ_FRAMEBUFFER_BINDING    , &boundReadFramebuffer                     );
+        glGetIntegerv   (GL_DRAW_FRAMEBUFFER_BINDING    , &boundDrawFramebuffer                     );
+        glGetFloatv     (GL_COLOR_CLEAR_VALUE           , clearColor                                );
+        glGetBooleanv   (GL_DEPTH_TEST                  , &depthTest                                );
+        glGetBooleanv   (GL_DEPTH_WRITEMASK             , &depthMask                                );
+        glGetIntegerv   (GL_DEPTH_FUNC                  , reinterpret_cast<GLint*>(&depthFunc)      );
+        glGetBooleanv   (GL_BLEND                       , &blend                                    );
+        glGetIntegerv   (GL_BLEND_SRC_RGB               , reinterpret_cast<GLint*>(&blendSrcRGB)    );
+        glGetIntegerv   (GL_BLEND_DST_RGB               , reinterpret_cast<GLint*>(&blendDstRGB)    );
+        glGetIntegerv   (GL_BLEND_SRC_ALPHA             , reinterpret_cast<GLint*>(&blendSrcAlpha)  );
+        glGetIntegerv   (GL_BLEND_DST_ALPHA             , reinterpret_cast<GLint*>(&blendDstAlpha)  );
+        glGetBooleanv   (GL_CULL_FACE                   , &cullFace                                 );
+        glGetIntegerv   (GL_CULL_FACE_MODE              , reinterpret_cast<GLint*>(&cullFaceMode)   );
+        glGetIntegerv   (GL_ACTIVE_TEXTURE              , reinterpret_cast<GLint*>(&activeTexture)  );
+        glGetIntegerv   (GL_TEXTURE_BINDING_2D          , &textureBinding2D                         );
+        glGetIntegerv   (GL_VERTEX_ARRAY_BINDING        , &vertexArrayBinding                       );
+        glGetIntegerv   (GL_CURRENT_PROGRAM             , &currentProgram                           );
+    }
+
+    void Restore()
+    {
+        glBindFramebuffer(GL_FRAMEBUFFER        , static_cast<GLuint>(boundFramebuffer)     );
+        glBindFramebuffer(GL_READ_FRAMEBUFFER   , static_cast<GLuint>(boundReadFramebuffer) );
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER   , static_cast<GLuint>(boundDrawFramebuffer) );
+        glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+        if (depthTest == GL_TRUE)
+        {
+            glEnable(GL_DEPTH_TEST);
+        }
+        else
+        {
+            glDisable(GL_DEPTH_TEST);
+        }
+        glDepthMask(depthMask);
+        glDepthFunc(depthFunc);
+        if (blend == GL_TRUE)
+        {
+            glEnable(GL_BLEND);
+        }
+        else
+        {
+            glDisable(GL_BLEND);
+        }
+        glBlendFuncSeparate(blendSrcRGB, blendDstRGB, blendSrcAlpha, blendDstAlpha);
+        if (cullFace == GL_TRUE)
+        {
+            glEnable(GL_CULL_FACE);
+        }
+        else
+        {
+            glDisable(GL_CULL_FACE);
+        }
+        glCullFace(cullFaceMode);
+        glActiveTexture(activeTexture);
+        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(textureBinding2D));
+        glBindVertexArray(static_cast<GLuint>(vertexArrayBinding));
+        glUseProgram(static_cast<GLuint>(currentProgram));
+    }
+};
+
 // NOTE: 仮
 #include <iostream>
 
@@ -226,6 +315,9 @@ void OpenGLRendererBackend::ReleaseAllResources()
 
 void OpenGLRendererBackend::DrawFrame(const FrameDrawInfo &drawInfo)
 {
+    // OpenGLステートを関数終了時に元に戻す
+    GLStateGuard guard;
+
     // バックバッファのクリア
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -248,16 +340,8 @@ void OpenGLRendererBackend::DrawFrame(const FrameDrawInfo &drawInfo)
         //Draw2DSprites(sceneDrawInfo);
         //DrawPostProcess(sceneDrawInfo.PostProcessDrawInfos);
         //DrawUI(sceneDrawInfo);
+        
 
-        // glActiveTexture(GL_TEXTURE0);
-        // glBindTexture(GL_TEXTURE_2D, mPostProcessBuffer.GetReadBufferID());
-
-        // glDisable(GL_DEPTH_TEST);
-        // glEnable(GL_BLEND);
-        // glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-
-        // // 描画
-        // glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
     }
 
     // バッファのスワップ
@@ -269,6 +353,9 @@ void OpenGLRendererBackend::DrawMesh(
     const Matrix4 &proj, 
     const std::vector<Renderer::MeshDrawInfo> &drawInfo)
 {
+    // OpenGLステートを関数終了時に元に戻す
+    GLStateGuard guard;
+
     //glBindFramebuffer(GL_FRAMEBUFFER, mGBuffer.GetBufferID());
     // NOTE: 仮
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -335,6 +422,9 @@ void OpenGLRendererBackend::DrawLighting(
     const std::vector<Renderer::AmbientLightDrawInfo> &ambientLightInfo
 )
 {
+    // OpenGLステートを関数終了時に元に戻す
+    GLStateGuard guard;
+
     glBindFramebuffer(GL_FRAMEBUFFER, mPostProcessBuffer.GetWriteBufferID());
 
     mGBuffer.SetTexturesActive();
@@ -435,15 +525,13 @@ void OpenGLRendererBackend::DrawLighting(
     }
 
     mPostProcessBuffer.Swap();
-
-    glDepthMask(GL_TRUE);
-    glDepthFunc(GL_LESS);
-    glDisable(GL_CULL_FACE);
-    glCullFace(GL_BACK);
 }
 
 void OpenGLRendererBackend::DrawPostProcess(const std::vector<Renderer::PostProcessDrawInfo> &postProcessInfo)
 {
+    // OpenGLステートを関数終了時に元に戻す
+    GLStateGuard guard;
+
     glDisable(GL_DEPTH_TEST);
 
     for (const auto &postProcessInfo : postProcessInfo)
@@ -510,4 +598,24 @@ void OpenGLRendererBackend::SetShaderParameters(Shader &shader, const std::vecto
             param.Value
         );
     }
+}
+
+bool OpenGLRendererBackend::CreateScreenQuadVertexArray()
+{
+    float vertices[] = {
+        // 位置(x, y, z)    法線(x, y, z)    テクスチャ(u, v)
+        -0.5f, -0.5f, 0.0f,  0.0f, 0.0f, 1.0f,  0.0f, 0.0f,
+         0.5f, -0.5f, 0.0f,  0.0f, 0.0f, 1.0f,  1.0f, 0.0f,
+         0.5f,  0.5f, 0.0f,  0.0f, 0.0f, 1.0f,  1.0f, 1.0f,
+        -0.5f,  0.5f, 0.0f,  0.0f, 0.0f, 1.0f,  0.0f, 1.0f
+    };
+
+    unsigned int indices[] = {
+        0, 1, 2,
+        2, 3, 0
+    };
+
+    mScreenQuadVertexArray = VertexArray(vertices, 4, VertexArray::Layout::PosNormTex, indices, 6);
+
+    return true;
 }
