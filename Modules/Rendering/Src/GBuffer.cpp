@@ -32,9 +32,10 @@ bool GBuffer::Create(int width, int height)
 		// レンダリング用に作成
 		Texture tex;
 		tex.CreateForRendering(width, height, GL_RGB32F);
+		ResourceID texID = tex.GetTextureID();
 		mTextures.emplace_back(std::move(tex));
 		// フレームバッファにアタッチ
-		glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, tex.GetTextureID(), 0);
+		glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, texID, 0);
 	}
 	
 	// アタッチメントのリストを作成

@@ -23,6 +23,7 @@ public:
         , mScreenHeight(0.0f)
         , mSphereMesh(0)
         , mLightShader(0)
+        , mGBufferResolveShader(0)
     {
     };
     ~OpenGLRendererBackend() override;
@@ -94,6 +95,8 @@ private:
     ResourceID mSphereMesh;
     // シェーダー(ライトの描画等で使用)
     ResourceID mLightShader;
+    // シェーダー(Gバッファ合成用)
+    ResourceID mGBufferResolveShader;
 
     // スクリーンクアッドの頂点配列
     VertexArray mScreenQuadVertexArray;

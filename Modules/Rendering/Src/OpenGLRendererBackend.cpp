@@ -162,6 +162,19 @@ bool OpenGLRendererBackend::Initialize(void *windowHandle, float screenWidth, fl
         return false;
     }
 
+    // スクリーンクアッドの頂点配列を作成（Gバッファ合成パスで使用）
+    if (!CreateScreenQuadVertexArray())
+    {
+        return false;
+    }
+
+    // NOTE: 仮
+    // 遅延シェーディング用合成シェーダーをロード（既存の頂点シェーダーは DrawMesh 側で再利用）
+    if (!GetShader("./RenderingSample/GBufferResolve.vert", "./RenderingSample/GBufferResolve.frag", mGBufferResolveShader))
+    {
+        return false;
+    }
+
     glBindVertexArray(0);
 
     mScreenWidth = screenWidth;
@@ -326,6 +339,36 @@ void OpenGLRendererBackend::DrawFrame(const FrameDrawInfo &drawInfo)
     for (const auto &sceneDrawInfo : drawInfo.DrawInfoList)
     {
         DrawMesh(sceneDrawInfo.View, sceneDrawInfo.Projection, sceneDrawInfo.MeshDrawInfos);
+
+        // 合成パス：Gバッファの内容をフレームバッファに書き出す（遅延ライティング）
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+        // 合成シェーダー
+        auto resolveShaderIter = mShaders.find(mGBufferResolveShader);
+        if (resolveShaderIter != mShaders.end())
+        {
+            Shader &resolveShader = resolveShaderIter->second;
+            resolveShader.SetActive();
+
+            // Gバッファテクスチャをバインド（SetTexturesActive でユニット0/1/2に設定）
+            mGBuffer.SetTexturesActive();
+            resolveShader.SetIntUniform("uTexDiffuse", 0);
+            resolveShader.SetIntUniform("uTexNormal", 1);
+            resolveShader.SetIntUniform("uTexWorldPos", 2);
+
+            // ライティングパラメータ
+            resolveShader.SetVector3Uniform("uLightDir", Vector3(0.5f, -1.0f, -0.5f));
+            resolveShader.SetVector3Uniform("uLightColor", Vector3(1.0f, 1.0f, 1.0f));
+            resolveShader.SetVector3Uniform("uAmbientLight", Vector3(0.3f, 0.3f, 0.3f));
+
+            // スクリーンクアッドを描画
+            glDisable(GL_DEPTH_TEST);
+            glDisable(GL_BLEND);
+            glDisable(GL_CULL_FACE);
+            mScreenQuadVertexArray.SetActive();
+            glDrawElements(GL_TRIANGLES, mScreenQuadVertexArray.GetNumIndices(), GL_UNSIGNED_INT, nullptr);
+        }
+
         // DrawLighting(
         //     sceneDrawInfo.View,
         //     sceneDrawInfo.Projection,
@@ -356,9 +399,16 @@ void OpenGLRendererBackend::DrawMesh(
     // OpenGLステートを関数終了時に元に戻す
     GLStateGuard guard;
 
-    //glBindFramebuffer(GL_FRAMEBUFFER, mGBuffer.GetBufferID());
-    // NOTE: 仮
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    // ジオメトリパス：Gバッファに描画
+    glBindFramebuffer(GL_FRAMEBUFFER, mGBuffer.GetBufferID());
+
+    // Gバッファの全色アタッチメントに描画
+    std::vector<GLenum> drawBuffers = {
+        GL_COLOR_ATTACHMENT0,
+        GL_COLOR_ATTACHMENT1,
+        GL_COLOR_ATTACHMENT2
+    };
+    glDrawBuffers(static_cast<GLsizei>(drawBuffers.size()), drawBuffers.data());
 
     // バッファのクリア
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -374,13 +424,26 @@ void OpenGLRendererBackend::DrawMesh(
     {
         // 描画処理
 
-        // シェーダー
-        auto shaderIter = mShaders.find(meshDrawInfo.ShaderID);
-        if (shaderIter == mShaders.end())
+        // シェーダー（遅延シェーディング：既存の頂点シェーダーを使用し、GBuffer用フラグメントシェーダと組み合わせる）
+        auto baseShaderIter = mShaders.find(meshDrawInfo.ShaderID);
+        if (baseShaderIter == mShaders.end())
         {
             continue;
         }
-        Shader &shader = shaderIter->second;
+        std::string vertexShaderFileName = baseShaderIter->second.GetVertexShaderFileName();
+
+        // 既存の頂点シェーダーを再利用し、GBuffer用フラグメントシェーダを組み合わせたシェーダを取得
+        ResourceID gBufferShaderID;
+        if (!GetShader("./RenderingSample/SampleShader.vert", "./RenderingSample/GBuffer.frag", gBufferShaderID))
+        {
+            continue;
+        }
+        auto gBufferShaderIter = mShaders.find(gBufferShaderID);
+        if (gBufferShaderIter == mShaders.end())
+        {
+            continue;
+        }
+        Shader &shader = gBufferShaderIter->second;
         shader.SetActive();
 
         // シェーダーパラメータの設定
