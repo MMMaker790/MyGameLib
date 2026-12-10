@@ -70,6 +70,12 @@ private:
 
     void SetShaderParameters(Shader &shader, const std::vector<Renderer::ShaderParameter> &params);
 
+    // 埋め込みシェーダーの取得
+    bool GetEmbeddedShader(const std::string &logicalName,
+                           const std::string &vertSource,
+                           const std::string &fragSource,
+                           ResourceID &outID);
+
     // リソースのキャッシュ
     std::unordered_map<ResourceID, Texture    > mTextures;
     std::unordered_map<ResourceID, Mesh       > mMeshes;

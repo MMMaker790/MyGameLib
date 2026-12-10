@@ -3,6 +3,123 @@
 #include <GL/glew.h>
 #include <type_traits>
 
+
+namespace
+{
+// 埋め込みシェーダーソース（外部ファイル依存を排除）
+const char* kGBufferResolveVert = R"glsl(#version 330
+
+// 頂点属性（PosNormTexレイアウト: loc0=位置vec3, loc2=テクスチャ座標vec2）
+layout(location = 0) in vec3 inPosition;
+layout(location = 2) in vec2 inTexCoord;
+
+out vec2 fragTexCoord;
+
+void main()
+{
+    // スクリーンクアッドをフルスクリーンに展開（位置は±0.5なので×2）
+    gl_Position = vec4(inPosition.xy * 2.0, 0.0, 1.0);
+
+    // テクスチャ座標
+    fragTexCoord = inTexCoord;
+}
+)glsl";
+
+const char* kGBufferResolveFrag = R"glsl(#version 330
+
+// vertから
+in vec2 fragTexCoord;
+
+// uniform
+uniform sampler2D uTexDiffuse;    // テクスチャユニット0
+uniform sampler2D uTexNormal;     // テクスチャユニット1
+uniform sampler2D uTexWorldPos;   // テクスチャユニット2
+uniform vec3 uLightDir;
+uniform vec3 uLightColor;
+uniform vec3 uAmbientLight;
+
+out vec4 fragColor;
+
+void main()
+{
+    // Gバッファから読み出し
+    vec4 diffuse = texture(uTexDiffuse, fragTexCoord);
+    vec3 normal  = normalize(texture(uTexNormal, fragTexCoord).rgb);
+    vec3 worldPos = texture(uTexWorldPos, fragTexCoord).xyz;
+
+    // 遅延ライティング（平行光源＋環境光）
+    float diff = max(dot(normal, normalize(uLightDir)), 0.0);
+    vec3 lighting = uAmbientLight + uLightColor * diff;
+
+    fragColor = vec4(diffuse.rgb * lighting, diffuse.a);
+}
+)glsl";
+
+const char* kSampleShaderVert = R"glsl(#version 330
+
+// 頂点属性
+layout(location = 0) in vec3 inPosition;
+layout(location = 1) in vec3 inNormal;
+layout(location = 2) in vec2 inTexCoord;
+
+// uniform
+uniform mat4 uWorldTransform;
+uniform mat4 uViewProj;
+
+out vec2 fragTexCoord;
+out vec3 fragNormal;
+out vec3 fragWorldPos;
+
+void main()
+{
+    // 座標変換
+    // ワールド座標
+    vec4 pos = vec4(inPosition, 1.0);
+    pos = pos * uWorldTransform;
+    fragWorldPos = pos.xyz;
+
+    // クリップ座標
+    gl_Position = pos * uViewProj;
+
+    // 法線変換
+    fragNormal = (vec4(inNormal, 0.0f) * uWorldTransform).xyz;
+
+    // テクスチャ座標
+    fragTexCoord = inTexCoord;
+}
+)glsl";
+
+const char* kGBufferFrag = R"glsl(#version 330
+
+// vertから
+in vec2 fragTexCoord;
+in vec3 fragNormal;
+in vec3 fragWorldPos;
+
+// uniform
+uniform sampler2D uTexture;
+
+// Gバッファへの出力
+layout(location = 0) out vec4 outDiffuse;   // 拡散色＋アルファ
+layout(location = 1) out vec4 outNormal;    // 法線
+layout(location = 2) out vec4 outWorldPos;  // ワールド座標
+
+void main()
+{
+    vec4 texColor = texture(uTexture, fragTexCoord);
+
+    // 拡散色（アルファチャンネルもそのまま）
+    outDiffuse = texColor;
+
+    // 法線（正規化して符号付きのまま格納）
+    outNormal = vec4(normalize(fragNormal), 1.0);
+
+    // ワールド座標
+    outWorldPos = vec4(fragWorldPos, 1.0);
+}
+)glsl";
+}
+
 // OpenGLのステートを元に戻すRAIIガード
 // 各Draw関数の先頭で宣言することで、早期returnやcontinue時でも確実に元の状態に戻せる
 struct GLStateGuard
@@ -168,9 +285,8 @@ bool OpenGLRendererBackend::Initialize(void *windowHandle, float screenWidth, fl
         return false;
     }
 
-    // NOTE: 仮
-    // 遅延シェーディング用合成シェーダーをロード（既存の頂点シェーダーは DrawMesh 側で再利用）
-    if (!GetShader("./RenderingSample/GBufferResolve.vert", "./RenderingSample/GBufferResolve.frag", mGBufferResolveShader))
+    // 遅延シェーディング用合成シェーダーをロード（埋め込みシェーダーを使用）
+    if (!GetEmbeddedShader("GBufferResolve", kGBufferResolveVert, kGBufferResolveFrag, mGBufferResolveShader))
     {
         return false;
     }
@@ -287,6 +403,36 @@ bool OpenGLRendererBackend::GetShader(const std::string &vertexShaderFileName, c
     // キャッシュに存在しない場合は新規ロード
     Shader shader;
     if (!shader.Load(vertexShaderFileName, fragmentShaderFileName))
+    {
+        return false;
+    }
+
+    // キャッシュに追加
+    outID = mNextResourceID++;
+    mShaders.emplace(outID, std::move(shader));
+
+    return true;
+}
+
+
+bool OpenGLRendererBackend::GetEmbeddedShader(const std::string &logicalName,
+                                              const std::string &vertSource,
+                                              const std::string &fragSource,
+                                              ResourceID &outID)
+{
+    // キャッシュに存在するか
+    for (const auto &pair : mShaders)
+    {
+        if (pair.second.GetVertexShaderFileName() == logicalName + ".vert")
+        {
+            outID = pair.first;
+            return true;
+        }
+    }
+
+    // キャッシュに存在しない場合は新規ロード
+    Shader shader;
+    if (!shader.LoadFromSource(logicalName + ".vert", logicalName + ".frag", vertSource, fragSource))
     {
         return false;
     }
@@ -436,17 +582,9 @@ void OpenGLRendererBackend::DrawMesh(
     {
         // 描画処理
 
-        // シェーダー（遅延シェーディング：既存の頂点シェーダーを使用し、GBuffer用フラグメントシェーダと組み合わせる）
-        auto baseShaderIter = mShaders.find(meshDrawInfo.ShaderID);
-        if (baseShaderIter == mShaders.end())
-        {
-            continue;
-        }
-        std::string vertexShaderFileName = baseShaderIter->second.GetVertexShaderFileName();
-
-        // 既存の頂点シェーダーを再利用し、GBuffer用フラグメントシェーダを組み合わせたシェーダを取得
+        // 埋め込みシェーダーを使用してGバッファ用シェーダを取得
         ResourceID gBufferShaderID;
-        if (!GetShader("./RenderingSample/SampleShader.vert", "./RenderingSample/GBuffer.frag", gBufferShaderID))
+        if (!GetEmbeddedShader("GBuffer", kSampleShaderVert, kGBufferFrag, gBufferShaderID))
         {
             continue;
         }

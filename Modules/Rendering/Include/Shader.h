@@ -18,6 +18,11 @@ public:
 
 	// 読込・解放
 	bool Load(const std::string &vertName, const std::string &fragName);
+	// ソースコードから直接ロード（ファイルI/Oなし）
+	bool LoadFromSource(const std::string &vertName,
+	                    const std::string &fragName,
+	                    const std::string &vertSource,
+	                    const std::string &fragSource);
 	void Unload();
 
 	// アクティブ化
@@ -43,6 +48,11 @@ private:
 	bool CompileShader(const std::string &fileName,
 					   unsigned int shaderType,
 					   unsigned int &outShader);
+
+	// シェーダーのコンパイル（ソース文字列から）
+	bool CompileShaderFromSource(const std::string &source,
+		           		  	   unsigned int shaderType,
+		           		  	   unsigned int &outShader);
 
 	// コンパイル済みか
 	bool IsCompiled(unsigned int shader);

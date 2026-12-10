@@ -54,6 +54,37 @@ bool Shader::Load(const std::string& vertName, const std::string& fragName)
 	return true;
 }
 
+
+bool Shader::LoadFromSource(const std::string& vertName,
+                            const std::string& fragName,
+                            const std::string& vertSource,
+                            const std::string& fragSource)
+{
+    mVertexShaderFileName = vertName;
+    mFragmentShaderFileName = fragName;
+
+    // シェーダーのコンパイル
+    if (!CompileShaderFromSource(vertSource, GL_VERTEX_SHADER, mVertexShader) ||
+        !CompileShaderFromSource(fragSource, GL_FRAGMENT_SHADER, mFragShader))
+    {
+        return false;
+    }
+
+    // シェーダープログラムの作成
+    mShaderProgram = glCreateProgram();
+    glAttachShader(mShaderProgram, mVertexShader);
+    glAttachShader(mShaderProgram, mFragShader);
+    glLinkProgram(mShaderProgram);
+
+    // プログラムが有効か確認
+    if (!IsValidProgram())
+    {
+        return false;
+    }
+
+    return true;
+}
+
 void Shader::Unload()
 {
 	// シェーダーオブジェクトとプログラムの削除
@@ -138,6 +169,27 @@ bool Shader::CompileShader(const std::string& fileName,
 	}
 	
 	return true;
+}
+
+
+bool Shader::CompileShaderFromSource(const std::string &source,
+                                     unsigned int shaderType,
+                                     unsigned int &outShader)
+{
+    const char* contentsChar = source.c_str();
+
+    // シェーダー種類に応じてシェーダーオブジェクトを作成
+    outShader = glCreateShader(shaderType);
+    // シェーダーソースの設定とコンパイル
+    glShaderSource(outShader, 1, &(contentsChar), nullptr);
+    glCompileShader(outShader);
+
+    if (!IsCompiled(outShader))
+    {
+        return false;
+    }
+
+    return true;
 }
 
 bool Shader::IsCompiled(unsigned int shader)
