@@ -26,7 +26,7 @@ bool Initialize(SDL_Window*& window, Renderer& renderer);
 bool LoadModel(Renderer& renderer, const std::string& modelFileName, ResourceID& outMeshID);
 bool LoadShader(Renderer& renderer, const std::string& vertFileName, const std::string& fragFileName, ResourceID& outShaderID);
 bool SetData(Renderer& renderer);
-void Draw(Renderer& renderer, SDL_Window* window, ResourceID shaderID);
+void Draw(Renderer& renderer, SDL_Window* window, ResourceID meshShaderID, ResourceID sepiaShaderID, ResourceID mangaShaderID);
 
 int main(int argc, char* argv[])
 {
@@ -40,10 +40,24 @@ int main(int argc, char* argv[])
         return -1;
     }
 
-    ResourceID shaderID;
-    if (!LoadShader(renderer, "./RenderingSample/SampleShader.vert", "./RenderingSample/SampleShader.frag", shaderID))
+    ResourceID meshShaderID;
+    if (!LoadShader(renderer, "./RenderingSample/SampleShader.vert", "./RenderingSample/SampleShader.frag", meshShaderID))
     {
         std::cout << "Failed to load shader" << std::endl;
+        return -1;
+    }
+
+    ResourceID sepiaShaderID;
+    if (!LoadShader(renderer, "./RenderingSample/SampleSepia.vert", "./RenderingSample/SampleSepia.frag", sepiaShaderID))
+    {
+        std::cout << "Failed to load sepia shader" << std::endl;
+        return -1;
+    }
+
+    ResourceID mangaShaderID;
+    if (!LoadShader(renderer, "./RenderingSample/SampleManga.vert", "./RenderingSample/SampleManga.frag", mangaShaderID))
+    {
+        std::cout << "Failed to load manga shader" << std::endl;
         return -1;
     }
 
@@ -66,7 +80,7 @@ int main(int argc, char* argv[])
         }
 
         // 描画処理
-        Draw(renderer, window, shaderID);
+        Draw(renderer, window, meshShaderID, sepiaShaderID, mangaShaderID);
     }
 
     return 0;
@@ -201,7 +215,7 @@ bool SetData(Renderer& renderer)
     return true;
 }
 
-void Draw(Renderer& renderer, SDL_Window* window, ResourceID shaderID)
+void Draw(Renderer& renderer, SDL_Window* window, ResourceID meshShaderID, ResourceID sepiaShaderID, ResourceID mangaShaderID)
 {
     // Skin
     Renderer::MeshDrawInfo meshDrawInfo;
@@ -213,7 +227,7 @@ void Draw(Renderer& renderer, SDL_Window* window, ResourceID shaderID)
     worldMatrix *= rotMatrix;
     worldMatrix *= Matrix4::CreateTranslation(SkinModel.mPos);
     meshDrawInfo.WorldTransform = worldMatrix;
-    meshDrawInfo.ShaderID = shaderID;
+    meshDrawInfo.ShaderID = meshShaderID;
     meshDrawInfo.ShaderParams = {
         Renderer::ShaderParameter("uWorldTransform", worldMatrix),
     };
@@ -242,6 +256,22 @@ void Draw(Renderer& renderer, SDL_Window* window, ResourceID shaderID)
         };
         renderer.DrawMesh(meshDrawInfo);
     }
+
+    // Sepia PostProcess
+    Renderer::PostProcessDrawInfo postProcessInfo;
+    postProcessInfo.ShaderID = sepiaShaderID;
+    postProcessInfo.ShaderParams = {
+        Renderer::ShaderParameter("uTexture", 0),
+    };
+    renderer.DrawPostProcess(postProcessInfo);
+
+    // Manga PostProcess
+    postProcessInfo.ShaderID = mangaShaderID;
+    postProcessInfo.ShaderParams = {
+        Renderer::ShaderParameter("uTexture", 0),
+        Renderer::ShaderParameter("uResolution", Vector2(static_cast<float>(WINDOW_WIDTH), static_cast<float>(WINDOW_HEIGHT))),
+    };
+    renderer.DrawPostProcess(postProcessInfo);
 
     Vector3 cameraPosition(0.0f, 0.0f, 0.0f);
     Vector3 cameraTarget(0.0f, 0.0f, 1.0f);

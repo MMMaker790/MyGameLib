@@ -19,6 +19,7 @@ public:
     // バッファのIDの取得
     unsigned int GetReadBufferID() const;
     unsigned int GetWriteBufferID() const;
+    unsigned int GetReadTextureID() const;
 
 private:
     struct Buffer

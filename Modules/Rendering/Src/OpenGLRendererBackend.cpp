@@ -340,8 +340,8 @@ void OpenGLRendererBackend::DrawFrame(const FrameDrawInfo &drawInfo)
     {
         DrawMesh(sceneDrawInfo.View, sceneDrawInfo.Projection, sceneDrawInfo.MeshDrawInfos);
 
-        // 合成パス：Gバッファの内容をフレームバッファに書き出す（遅延ライティング）
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        // 合成パス：Gバッファの内容をポストプロセス用バッファに書き出す（遅延ライティング）
+        glBindFramebuffer(GL_FRAMEBUFFER, mPostProcessBuffer.GetWriteBufferID());
 
         // 合成シェーダー
         auto resolveShaderIter = mShaders.find(mGBufferResolveShader);
@@ -356,7 +356,7 @@ void OpenGLRendererBackend::DrawFrame(const FrameDrawInfo &drawInfo)
             resolveShader.SetIntUniform("uTexNormal", 1);
             resolveShader.SetIntUniform("uTexWorldPos", 2);
 
-            // ライティングパラメータ
+            // NOTE: 仮ライティングパラメータ
             resolveShader.SetVector3Uniform("uLightDir", Vector3(0.5f, -1.0f, -0.5f));
             resolveShader.SetVector3Uniform("uLightColor", Vector3(1.0f, 1.0f, 1.0f));
             resolveShader.SetVector3Uniform("uAmbientLight", Vector3(0.3f, 0.3f, 0.3f));
@@ -367,6 +367,7 @@ void OpenGLRendererBackend::DrawFrame(const FrameDrawInfo &drawInfo)
             glDisable(GL_CULL_FACE);
             mScreenQuadVertexArray.SetActive();
             glDrawElements(GL_TRIANGLES, mScreenQuadVertexArray.GetNumIndices(), GL_UNSIGNED_INT, nullptr);
+            mPostProcessBuffer.Swap();
         }
 
         // DrawLighting(
@@ -381,7 +382,18 @@ void OpenGLRendererBackend::DrawFrame(const FrameDrawInfo &drawInfo)
         //DrawEffects(sceneDrawInfo);
         //Draw3DSprites(sceneDrawInfo);
         //Draw2DSprites(sceneDrawInfo);
-        //DrawPostProcess(sceneDrawInfo.PostProcessDrawInfos);
+        DrawPostProcess(sceneDrawInfo.PostProcessDrawInfos);
+
+        // 最終結果をデフォルトフレームバッファに転送
+        GLint viewport[4] = {};
+        glGetIntegerv(GL_VIEWPORT, viewport);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, mPostProcessBuffer.GetReadBufferID());
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+        glBlitFramebuffer(
+            0, 0, viewport[2], viewport[3],
+            0, 0, viewport[2], viewport[3],
+            GL_COLOR_BUFFER_BIT, GL_NEAREST
+        );
         //DrawUI(sceneDrawInfo);
         
 
@@ -596,6 +608,7 @@ void OpenGLRendererBackend::DrawPostProcess(const std::vector<Renderer::PostProc
     GLStateGuard guard;
 
     glDisable(GL_DEPTH_TEST);
+    mScreenQuadVertexArray.SetActive();
 
     for (const auto &postProcessInfo : postProcessInfo)
     {
@@ -606,7 +619,7 @@ void OpenGLRendererBackend::DrawPostProcess(const std::vector<Renderer::PostProc
 
         // 前の段階の結果を読み込みテクスチャとしてバインド
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, mPostProcessBuffer.GetReadBufferID());
+        glBindTexture(GL_TEXTURE_2D, mPostProcessBuffer.GetReadTextureID());
 
         // シェーダー
         auto shaderIter = mShaders.find(postProcessInfo.ShaderID);

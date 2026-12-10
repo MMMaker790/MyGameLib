@@ -65,3 +65,8 @@ unsigned int PostProcessBuffer::GetWriteBufferID() const
 {
     return mBuffers[1 - mCurrentBufferIndex].FBO;
 }
+
+unsigned int PostProcessBuffer::GetReadTextureID() const
+{
+    return mBuffers[mCurrentBufferIndex].Texture.GetTextureID();
+}
