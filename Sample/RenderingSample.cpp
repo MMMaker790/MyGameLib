@@ -11,12 +11,21 @@ const std::string SAMPLE_MODEL_FLOOR    = "./RenderingSample/SampleFloorModel.js
 const std::string SAMPLE_MODEL_WALL     = "./RenderingSample/SampleWallModel.json";
 const std::string SAMPLE_MODEL_SKIN     = "./RenderingSample/SampleSkinModel.json";
 
+const std::string SAMPLE_SHADER_VERT        = "./RenderingSample/SampleShader.vert";
+const std::string SAMPLE_SHADER_FRAG        = "./RenderingSample/SampleShader.frag";
+const std::string SAMPLE_POSTPROCESS_VERT   = "./RenderingSample/SamplePostProcess.vert";
+const std::string SAMPLE_SEPIA_SHADER_FRAG  = "./RenderingSample/SampleSepia.frag";
+const std::string SAMPLE_MANGA_SHADER_FRAG  = "./RenderingSample/SampleManga.frag";
+const std::string SAMPLE_UNDER_WATER_SHADER_FRAG = "./RenderingSample/SampleUnderWater.frag";
+
 ResourceID gMeshShaderID;
 ResourceID gSepiaShaderID;
 ResourceID gMangaShaderID;
+ResourceID gUnderWaterShaderID;
 
-bool gEnableSepia = true;
-bool gEnableManga = true;
+bool gEnableSepia = false;
+bool gEnableManga = false;
+bool gEnableUnderWater = false;
 
 struct Object
 {
@@ -33,10 +42,12 @@ bool Initialize(SDL_Window*& window, Renderer& renderer);
 bool LoadModel(Renderer& renderer, const std::string& modelFileName, ResourceID& outMeshID);
 bool LoadShader(Renderer& renderer, const std::string& vertFileName, const std::string& fragFileName, ResourceID& outShaderID);
 bool SetData(Renderer& renderer);
+void ToggleShader(SDL_Event& event);
 void Draw(Renderer& renderer, SDL_Window* window);
 void DrawModel(Renderer& renderer);
 void DrawSepia(Renderer& renderer);
 void DrawManga(Renderer& renderer);
+void DrawUnderWater(Renderer& renderer);
 
 int main(int argc, char* argv[])
 {
@@ -50,21 +61,27 @@ int main(int argc, char* argv[])
         return -1;
     }
 
-    if (!LoadShader(renderer, "./RenderingSample/SampleShader.vert", "./RenderingSample/SampleShader.frag", gMeshShaderID))
+    if (!LoadShader(renderer, SAMPLE_SHADER_VERT, SAMPLE_SHADER_FRAG, gMeshShaderID))
     {
         std::cout << "Failed to load shader" << std::endl;
         return -1;
     }
 
-    if (!LoadShader(renderer, "./RenderingSample/SampleSepia.vert", "./RenderingSample/SampleSepia.frag", gSepiaShaderID))
+    if (!LoadShader(renderer, SAMPLE_POSTPROCESS_VERT, SAMPLE_SEPIA_SHADER_FRAG, gSepiaShaderID))
     {
         std::cout << "Failed to load sepia shader" << std::endl;
         return -1;
     }
 
-    if (!LoadShader(renderer, "./RenderingSample/SampleManga.vert", "./RenderingSample/SampleManga.frag", gMangaShaderID))
+    if (!LoadShader(renderer, SAMPLE_POSTPROCESS_VERT, SAMPLE_MANGA_SHADER_FRAG, gMangaShaderID))
     {
         std::cout << "Failed to load manga shader" << std::endl;
+        return -1;
+    }
+
+    if (!LoadShader(renderer, SAMPLE_POSTPROCESS_VERT, SAMPLE_UNDER_WATER_SHADER_FRAG, gUnderWaterShaderID))
+    {
+        std::cout << "Failed to load under water shader" << std::endl;
         return -1;
     }
 
@@ -84,18 +101,9 @@ int main(int argc, char* argv[])
             {
                 running = false;
             }
-            else if (event.type == SDL_KEYDOWN && event.key.repeat == 0)
+            else
             {
-                if (event.key.keysym.sym == SDLK_F1)
-                {
-                    gEnableSepia = !gEnableSepia;
-                    std::cout << "Sepia: " << (gEnableSepia ? "ON" : "OFF") << std::endl;
-                }
-                else if (event.key.keysym.sym == SDLK_F2)
-                {
-                    gEnableManga = !gEnableManga;
-                    std::cout << "Manga: " << (gEnableManga ? "ON" : "OFF") << std::endl;
-                }
+                ToggleShader(event);
             }
         }
 
@@ -178,7 +186,7 @@ bool SetData(Renderer& renderer)
             return false;
         }
 
-        SkinModel.mPos = Vector3(0.0f, -0.5f, 3.0f);
+        SkinModel.mPos = Vector3(0.0f, -0.5f, 1.5f);
 
         // モデル座標系 (up=+Z, front=+X) → レンダラー座標系 (up=+Y, front=-Z) の変換
         // up(+Z) → up(+X)
@@ -235,6 +243,28 @@ bool SetData(Renderer& renderer)
     return true;
 }
 
+void ToggleShader(SDL_Event& event)
+{
+    if (event.type == SDL_KEYDOWN && event.key.repeat == 0)
+    {
+        if (event.key.keysym.sym == SDLK_F1)
+        {
+            gEnableSepia = !gEnableSepia;
+            std::cout << "Sepia: " << (gEnableSepia ? "ON" : "OFF") << std::endl;
+        }
+        else if (event.key.keysym.sym == SDLK_F2)
+        {
+            gEnableManga = !gEnableManga;
+            std::cout << "Manga: " << (gEnableManga ? "ON" : "OFF") << std::endl;
+        }
+        else if (event.key.keysym.sym == SDLK_F3)
+        {
+            gEnableUnderWater = !gEnableUnderWater;
+            std::cout << "UnderWater: " << (gEnableUnderWater ? "ON" : "OFF") << std::endl;
+        }
+    }
+}
+
 void Draw(Renderer& renderer, SDL_Window* window)
 {
     DrawModel(renderer);
@@ -245,6 +275,10 @@ void Draw(Renderer& renderer, SDL_Window* window)
     if (gEnableManga)
     {
         DrawManga(renderer);
+    }
+    if (gEnableUnderWater)
+    {
+        DrawUnderWater(renderer);
     }
 
     Vector3 cameraPosition(0.0f, 0.0f, 0.0f);
@@ -327,6 +361,19 @@ void DrawManga(Renderer& renderer)
     postProcessInfo.ShaderParams = {
         Renderer::ShaderParameter("uTexture", 0),
         Renderer::ShaderParameter("uResolution", Vector2(static_cast<float>(WINDOW_WIDTH), static_cast<float>(WINDOW_HEIGHT))),
+    };
+    renderer.DrawPostProcess(postProcessInfo);
+}
+
+void DrawUnderWater(Renderer& renderer)
+{
+    // UnderWater PostProcess
+    Renderer::PostProcessDrawInfo postProcessInfo;
+    postProcessInfo.ShaderID = gUnderWaterShaderID;
+    postProcessInfo.ShaderParams = {
+        Renderer::ShaderParameter("uTexture", 0),
+        Renderer::ShaderParameter("uResolution", Vector2(static_cast<float>(WINDOW_WIDTH), static_cast<float>(WINDOW_HEIGHT))),
+        Renderer::ShaderParameter("uTime", static_cast<float>(SDL_GetTicks()) / 1000.0f), // 時間を秒単位で渡す
     };
     renderer.DrawPostProcess(postProcessInfo);
 }
