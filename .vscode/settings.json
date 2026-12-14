@@ -1,0 +1,5 @@
+{
+  "cmake.configureArgs": [
+    "-DMYGAMELIB_BUILD_SAMPLES=ON"
+  ]
+}
