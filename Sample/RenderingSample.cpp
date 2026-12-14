@@ -11,6 +11,13 @@ const std::string SAMPLE_MODEL_FLOOR    = "./RenderingSample/SampleFloorModel.js
 const std::string SAMPLE_MODEL_WALL     = "./RenderingSample/SampleWallModel.json";
 const std::string SAMPLE_MODEL_SKIN     = "./RenderingSample/SampleSkinModel.json";
 
+ResourceID gMeshShaderID;
+ResourceID gSepiaShaderID;
+ResourceID gMangaShaderID;
+
+bool gEnableSepia = true;
+bool gEnableManga = true;
+
 struct Object
 {
     ResourceID mID;
@@ -26,7 +33,10 @@ bool Initialize(SDL_Window*& window, Renderer& renderer);
 bool LoadModel(Renderer& renderer, const std::string& modelFileName, ResourceID& outMeshID);
 bool LoadShader(Renderer& renderer, const std::string& vertFileName, const std::string& fragFileName, ResourceID& outShaderID);
 bool SetData(Renderer& renderer);
-void Draw(Renderer& renderer, SDL_Window* window, ResourceID meshShaderID, ResourceID sepiaShaderID, ResourceID mangaShaderID);
+void Draw(Renderer& renderer, SDL_Window* window);
+void DrawModel(Renderer& renderer);
+void DrawSepia(Renderer& renderer);
+void DrawManga(Renderer& renderer);
 
 int main(int argc, char* argv[])
 {
@@ -40,22 +50,19 @@ int main(int argc, char* argv[])
         return -1;
     }
 
-    ResourceID meshShaderID;
-    if (!LoadShader(renderer, "./RenderingSample/SampleShader.vert", "./RenderingSample/SampleShader.frag", meshShaderID))
+    if (!LoadShader(renderer, "./RenderingSample/SampleShader.vert", "./RenderingSample/SampleShader.frag", gMeshShaderID))
     {
         std::cout << "Failed to load shader" << std::endl;
         return -1;
     }
 
-    ResourceID sepiaShaderID;
-    if (!LoadShader(renderer, "./RenderingSample/SampleSepia.vert", "./RenderingSample/SampleSepia.frag", sepiaShaderID))
+    if (!LoadShader(renderer, "./RenderingSample/SampleSepia.vert", "./RenderingSample/SampleSepia.frag", gSepiaShaderID))
     {
         std::cout << "Failed to load sepia shader" << std::endl;
         return -1;
     }
 
-    ResourceID mangaShaderID;
-    if (!LoadShader(renderer, "./RenderingSample/SampleManga.vert", "./RenderingSample/SampleManga.frag", mangaShaderID))
+    if (!LoadShader(renderer, "./RenderingSample/SampleManga.vert", "./RenderingSample/SampleManga.frag", gMangaShaderID))
     {
         std::cout << "Failed to load manga shader" << std::endl;
         return -1;
@@ -77,10 +84,23 @@ int main(int argc, char* argv[])
             {
                 running = false;
             }
+            else if (event.type == SDL_KEYDOWN && event.key.repeat == 0)
+            {
+                if (event.key.keysym.sym == SDLK_F1)
+                {
+                    gEnableSepia = !gEnableSepia;
+                    std::cout << "Sepia: " << (gEnableSepia ? "ON" : "OFF") << std::endl;
+                }
+                else if (event.key.keysym.sym == SDLK_F2)
+                {
+                    gEnableManga = !gEnableManga;
+                    std::cout << "Manga: " << (gEnableManga ? "ON" : "OFF") << std::endl;
+                }
+            }
         }
 
         // 描画処理
-        Draw(renderer, window, meshShaderID, sepiaShaderID, mangaShaderID);
+        Draw(renderer, window);
     }
 
     return 0;
@@ -215,7 +235,37 @@ bool SetData(Renderer& renderer)
     return true;
 }
 
-void Draw(Renderer& renderer, SDL_Window* window, ResourceID meshShaderID, ResourceID sepiaShaderID, ResourceID mangaShaderID)
+void Draw(Renderer& renderer, SDL_Window* window)
+{
+    DrawModel(renderer);
+    if (gEnableSepia)
+    {
+        DrawSepia(renderer);
+    }
+    if (gEnableManga)
+    {
+        DrawManga(renderer);
+    }
+
+    Vector3 cameraPosition(0.0f, 0.0f, 0.0f);
+    Vector3 cameraTarget(0.0f, 0.0f, 1.0f);
+    Vector3 cameraUp(0.0f, 1.0f, 0.0f);
+    Matrix4 viewMatrix = Matrix4::CreateLookAt(cameraPosition, cameraTarget, cameraUp);
+    float fov = Math::ToRadians(45.0f); // ラジアンに変換
+    float nearPlane = 0.1f;
+    float farPlane = 100.0f;
+    Matrix4 projectionMatrix = Matrix4::CreatePerspectiveFOV(
+        fov, 
+        static_cast<float>(WINDOW_WIDTH), 
+        static_cast<float>(WINDOW_HEIGHT), 
+        nearPlane, 
+        farPlane);
+    renderer.DrawScene(viewMatrix, projectionMatrix);
+
+    renderer.Draw(window);
+}
+
+void DrawModel(Renderer& renderer)
 {
     // Skin
     Renderer::MeshDrawInfo meshDrawInfo;
@@ -227,7 +277,7 @@ void Draw(Renderer& renderer, SDL_Window* window, ResourceID meshShaderID, Resou
     worldMatrix *= rotMatrix;
     worldMatrix *= Matrix4::CreateTranslation(SkinModel.mPos);
     meshDrawInfo.WorldTransform = worldMatrix;
-    meshDrawInfo.ShaderID = meshShaderID;
+    meshDrawInfo.ShaderID = gMeshShaderID;
     meshDrawInfo.ShaderParams = {
         Renderer::ShaderParameter("uWorldTransform", worldMatrix),
     };
@@ -256,37 +306,27 @@ void Draw(Renderer& renderer, SDL_Window* window, ResourceID meshShaderID, Resou
         };
         renderer.DrawMesh(meshDrawInfo);
     }
+}
 
+void DrawSepia(Renderer& renderer)
+{
     // Sepia PostProcess
     Renderer::PostProcessDrawInfo postProcessInfo;
-    postProcessInfo.ShaderID = sepiaShaderID;
+    postProcessInfo.ShaderID = gSepiaShaderID;
     postProcessInfo.ShaderParams = {
         Renderer::ShaderParameter("uTexture", 0),
     };
     renderer.DrawPostProcess(postProcessInfo);
+}
 
+void DrawManga(Renderer& renderer)
+{
     // Manga PostProcess
-    postProcessInfo.ShaderID = mangaShaderID;
+    Renderer::PostProcessDrawInfo postProcessInfo;
+    postProcessInfo.ShaderID = gMangaShaderID;
     postProcessInfo.ShaderParams = {
         Renderer::ShaderParameter("uTexture", 0),
         Renderer::ShaderParameter("uResolution", Vector2(static_cast<float>(WINDOW_WIDTH), static_cast<float>(WINDOW_HEIGHT))),
     };
     renderer.DrawPostProcess(postProcessInfo);
-
-    Vector3 cameraPosition(0.0f, 0.0f, 0.0f);
-    Vector3 cameraTarget(0.0f, 0.0f, 1.0f);
-    Vector3 cameraUp(0.0f, 1.0f, 0.0f);
-    Matrix4 viewMatrix = Matrix4::CreateLookAt(cameraPosition, cameraTarget, cameraUp);
-    float fov = Math::ToRadians(45.0f); // ラジアンに変換
-    float nearPlane = 0.1f;
-    float farPlane = 100.0f;
-    Matrix4 projectionMatrix = Matrix4::CreatePerspectiveFOV(
-        fov, 
-        static_cast<float>(WINDOW_WIDTH), 
-        static_cast<float>(WINDOW_HEIGHT), 
-        nearPlane, 
-        farPlane);
-    renderer.DrawScene(viewMatrix, projectionMatrix);
-
-    renderer.Draw(window);
 }
