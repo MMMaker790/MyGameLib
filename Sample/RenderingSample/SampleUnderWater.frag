@@ -18,8 +18,8 @@ void main()
     vec2 uv = fragTexCoord;
 
     // 水の屈折による画面の歪み
-    float waveX = sin(uv.y * 20.0 + uTime * 1.5);
-    float waveY = cos(uv.x * 16.0 + uTime * 1.2);
+    float waveX = sin(uv.y * 20.0 + uTime * 1.5) * 0.7;
+    float waveY = cos(uv.x * 16.0 + uTime * 1.2) * 0.7;
 
     vec2 distortion = vec2(
         waveX * 0.004,
