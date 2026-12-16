@@ -582,6 +582,43 @@ void OpenGLRendererBackend::DrawMesh(
     {
         // 描画処理
 
+        GLStateGuard meshGuard; // メッシュごとにステートを元に戻す
+
+        if(meshDrawInfo.RenderState.CullMode == Renderer::CullMode::None)
+        {
+            glDisable(GL_CULL_FACE);
+        }
+        else
+        {
+            glEnable(GL_CULL_FACE);
+            if(meshDrawInfo.RenderState.CullMode == Renderer::CullMode::Front)
+            {
+                glCullFace(GL_FRONT);
+            }
+            else
+            {
+                glCullFace(GL_BACK);
+            }
+        }
+
+        if(meshDrawInfo.RenderState.DepthTest)
+        {
+            glEnable(GL_DEPTH_TEST);
+        }
+        else
+        {
+            glDisable(GL_DEPTH_TEST);
+        }
+        
+        if(meshDrawInfo.RenderState.DepthWrite)
+        {
+            glDepthMask(GL_TRUE);
+        }
+        else
+        {
+            glDepthMask(GL_FALSE);
+        }
+
         // 埋め込みシェーダーを使用してGバッファ用シェーダを取得
         ResourceID gBufferShaderID;
         if (!GetEmbeddedShader("GBuffer", kSampleShaderVert, kGBufferFrag, gBufferShaderID))

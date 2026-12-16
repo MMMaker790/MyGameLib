@@ -13,12 +13,17 @@ const std::string SAMPLE_MODEL_SKIN     = "./RenderingSample/SampleSkinModel.jso
 
 const std::string SAMPLE_SHADER_VERT        = "./RenderingSample/SampleShader.vert";
 const std::string SAMPLE_SHADER_FRAG        = "./RenderingSample/SampleShader.frag";
+
+const std::string SAMPLE_OUTLINE_SHADER_VERT = "./RenderingSample/SampleOutline.vert";
+const std::string SAMPLE_OUTLINE_SHADER_FRAG = "./RenderingSample/SampleOutline.frag";
+
 const std::string SAMPLE_POSTPROCESS_VERT   = "./RenderingSample/SamplePostProcess.vert";
 const std::string SAMPLE_SEPIA_SHADER_FRAG  = "./RenderingSample/SampleSepia.frag";
 const std::string SAMPLE_MANGA_SHADER_FRAG  = "./RenderingSample/SampleManga.frag";
 const std::string SAMPLE_UNDER_WATER_SHADER_FRAG = "./RenderingSample/SampleUnderWater.frag";
 
 ResourceID gMeshShaderID;
+ResourceID gOutlineShaderID;
 ResourceID gSepiaShaderID;
 ResourceID gMangaShaderID;
 ResourceID gUnderWaterShaderID;
@@ -37,6 +42,7 @@ struct Object
 Object SkinModel;
 Object FloorModel;
 Object WallModel[3];
+Object OutlineModel;
 
 bool Initialize(SDL_Window*& window, Renderer& renderer);
 bool LoadModel(Renderer& renderer, const std::string& modelFileName, ResourceID& outMeshID);
@@ -45,6 +51,7 @@ bool SetData(Renderer& renderer);
 void ToggleShader(SDL_Event& event);
 void Draw(Renderer& renderer, SDL_Window* window);
 void DrawModel(Renderer& renderer);
+void DrawOutline(Renderer& renderer);
 void DrawSepia(Renderer& renderer);
 void DrawManga(Renderer& renderer);
 void DrawUnderWater(Renderer& renderer);
@@ -64,6 +71,12 @@ int main(int argc, char* argv[])
     if (!LoadShader(renderer, SAMPLE_SHADER_VERT, SAMPLE_SHADER_FRAG, gMeshShaderID))
     {
         std::cout << "Failed to load shader" << std::endl;
+        return -1;
+    }
+
+    if (!LoadShader(renderer, SAMPLE_OUTLINE_SHADER_VERT, SAMPLE_OUTLINE_SHADER_FRAG, gOutlineShaderID))
+    {
+        std::cout << "Failed to load outline shader" << std::endl;
         return -1;
     }
 
@@ -240,6 +253,30 @@ bool SetData(Renderer& renderer)
         WallModel[2].mRot = Quaternion(Vector3::UnitY, -Math::PiOver2);
     }
 
+    // OutlineModel
+    {
+        if (!LoadModel(renderer, SAMPLE_MODEL_SKIN, OutlineModel.mID))
+        {
+            std::cout << "Failed to load model" << std::endl;
+            return false;
+        }
+
+        OutlineModel.mPos = Vector3(0.5f, -0.5f, 2.0f);
+
+        // モデル座標系 (up=+Z, front=+X) → レンダラー座標系 (up=+Y, front=-Z) の変換
+        // up(+Z) → up(+X)
+        Quaternion qFront(Vector3::UnitY, -Math::PiOver2);
+        // up(+X) → up(+Y)
+        Quaternion qUp(Vector3::UnitZ, -Math::PiOver2);
+        // Yを軸に反転
+        Quaternion qY180(Vector3::UnitY, Math::Pi);
+
+        Quaternion qTmp = Quaternion::Concatenate(qFront, qUp);
+        OutlineModel.mRot = Quaternion::Concatenate(qTmp, qY180);
+
+        OutlineModel.mScale = 1.0f;
+    }
+
     return true;
 }
 
@@ -268,6 +305,7 @@ void ToggleShader(SDL_Event& event)
 void Draw(Renderer& renderer, SDL_Window* window)
 {
     DrawModel(renderer);
+    DrawOutline(renderer);
     if (gEnableSepia)
     {
         DrawSepia(renderer);
@@ -340,6 +378,27 @@ void DrawModel(Renderer& renderer)
         };
         renderer.DrawMesh(meshDrawInfo);
     }
+}
+
+void DrawOutline(Renderer& renderer)
+{
+    // Outline
+    Renderer::MeshDrawInfo meshDrawInfo;
+    meshDrawInfo.MeshID = OutlineModel.mID;
+    meshDrawInfo.TextureIdx = 0;
+    meshDrawInfo.RenderState.CullMode = Renderer::CullMode::Front; // カリングを反転させる
+    Matrix4 rotMatrix = Matrix4::CreateFromQuaternion(OutlineModel.mRot);
+    Matrix4 worldMatrix;
+    worldMatrix = Matrix4::CreateScale(OutlineModel.mScale);
+    worldMatrix *= rotMatrix;
+    worldMatrix *= Matrix4::CreateTranslation(OutlineModel.mPos);
+    meshDrawInfo.WorldTransform = worldMatrix;
+    meshDrawInfo.ShaderID = gOutlineShaderID;
+    meshDrawInfo.ShaderParams = {
+        Renderer::ShaderParameter("uWorldTransform", worldMatrix),
+        Renderer::ShaderParameter("uOutlineWidth", 1.0f),
+    };
+    renderer.DrawMesh(meshDrawInfo);
 }
 
 void DrawSepia(Renderer& renderer)

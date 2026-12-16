@@ -41,6 +41,20 @@ public:
 		ShaderParameter(const std::string& name, const Matrix4& value) : Name(name), Value(value) {}
 	};
 
+	enum class CullMode
+	{
+		None,
+		Front,
+		Back,
+	};
+
+	struct RenderState
+	{
+		CullMode CullMode = CullMode::Back;
+		bool DepthTest = true;
+		bool DepthWrite = true;
+	};
+
 	// メッシュ描画の為の構造体
 	struct MeshDrawInfo
 	{
@@ -49,6 +63,7 @@ public:
 		Matrix4 	WorldTransform;
 		ResourceID 	ShaderID;
 		std::vector<ShaderParameter> ShaderParams;
+		RenderState RenderState;
 	};
 	// メッシュの描画コマンドを送信
 	void DrawMesh(const MeshDrawInfo &meshInfo);
