@@ -82,7 +82,12 @@ bool LoaderModel::LoadMeshJson(JsonObject* data, Mesh &mesh, Renderer *renderer)
     {
         return false;
     }
-    if (vertexFormat == "PosNormSkinTex")
+    if (vertexFormat == "PosNormSmoothTex")
+    {
+        layout = VertexArray::PosNormSmoothTex;
+        vertSize = 8;
+    }
+    else if (vertexFormat == "PosNormSkinTex")
     {
         layout = VertexArray::PosNormSkinTex;
         vertSize = 10;
@@ -152,7 +157,7 @@ bool LoaderModel::LoadMeshJson(JsonObject* data, Mesh &mesh, Renderer *renderer)
 
         radius = Math::Max(radius, pos.LengthSq());
 
-        if(layout == VertexArray::PosNormTex)
+        if(layout == VertexArray::PosNormTex || layout == VertexArray::PosNormSmoothTex)
         {
             MeshBinary::Vertex v;
             // 位置・法線・テクスチャ座標を追加
@@ -224,6 +229,68 @@ bool LoaderModel::LoadMeshJson(JsonObject* data, Mesh &mesh, Renderer *renderer)
 
     // 半径を平方根に変換
     radius = Math::Sqrt(radius);
+
+    // PosNormSmoothTex の場合はスムージング法線を計算して追加する
+    if (layout == VertexArray::PosNormSmoothTex)
+    {
+        // キーとハッシュ関数の定義
+        struct PosKey
+        {
+            float x, y, z;
+            bool operator==(const PosKey& other) const
+            {
+                return x == other.x && y == other.y && z == other.z;
+            }
+        };
+        struct PosKeyHash
+        {
+            size_t operator()(const PosKey& k) const
+            {
+                size_t h1 = std::hash<float>{}(k.x);
+                size_t h2 = std::hash<float>{}(k.y);
+                size_t h3 = std::hash<float>{}(k.z);
+                return h1 ^ (h2 << 1) ^ (h3 << 2);
+            }
+        };
+
+        // 同じ位置の頂点の法線を合計して平均化するためのマップ
+        std::unordered_map<PosKey, Vector3, PosKeyHash> smoothNormals;
+        size_t numVerts = vertices.size() / 8;
+        for (size_t i = 0; i < numVerts; i++)
+        {
+            size_t base = i * 8;
+            PosKey key{ vertices[base].f, vertices[base + 1].f, vertices[base + 2].f };
+            Vector3 norm(vertices[base + 3].f, vertices[base + 4].f, vertices[base + 5].f);
+            smoothNormals[key] += norm;
+        }
+        for (auto& kv : smoothNormals)
+        {
+            // 法線を正規化
+            if (kv.second.LengthSq() > 0.0f) // 0除算を防ぐため
+            {
+                kv.second.Normalize();
+            }
+        }
+
+        // スムージング法線を頂点データに追加
+        std::vector<MeshBinary::Vertex> smoothVertices;
+        smoothVertices.reserve(numVerts * 11);
+        for (size_t i = 0; i < numVerts; i++)
+        {
+            size_t base = i * 8;
+            for (size_t j = 0; j < 8; j++)
+            {
+                smoothVertices.push_back(vertices[base + j]);
+            }
+            PosKey key{ vertices[base].f, vertices[base + 1].f, vertices[base + 2].f };
+            const Vector3& sn = smoothNormals[key];
+            MeshBinary::Vertex v;
+            v.f = sn.x; smoothVertices.push_back(v);
+            v.f = sn.y; smoothVertices.push_back(v);
+            v.f = sn.z; smoothVertices.push_back(v);
+        }
+        vertices = std::move(smoothVertices);
+    }
 
     JsonArray indJson;
     if (!data->Get("indices", indJson) || indJson.Size() < 1)

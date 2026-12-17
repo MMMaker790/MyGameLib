@@ -73,6 +73,27 @@ VertexArray::VertexArray(const void* verts, unsigned int numVerts, Layout layout
 		glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, vertexSize,
 			reinterpret_cast<void*>(sizeof(float) * 6));
 	}
+	else if (layout == PosNormSmoothTex)
+	{
+		// 位置は3つのfloat
+		glEnableVertexAttribArray(0);
+		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, vertexSize, 0);
+
+		// 法線は3つのfloat
+		glEnableVertexAttribArray(1);
+		glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, vertexSize,
+			reinterpret_cast<void*>(sizeof(float) * 3));
+
+		// テクスチャ座標は2つのfloat
+		glEnableVertexAttribArray(2);
+		glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, vertexSize,
+			reinterpret_cast<void*>(sizeof(float) * 6));
+
+		// スムージング法線は3つのfloat
+		glEnableVertexAttribArray(3);
+		glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, vertexSize,
+			reinterpret_cast<void*>(sizeof(float) * 8));
+	}
 	else if (layout == PosNormSkinTex)
 	{
 		// 位置は3つのfloat
@@ -184,7 +205,11 @@ void VertexArray::SetActive()
 unsigned int VertexArray::GetVertexSize(VertexArray::Layout layout)
 {
 	unsigned vertexSize = 8 * sizeof(float);
-	if (layout == PosNormSkinTex)
+	if (layout == PosNormSmoothTex)
+	{
+		vertexSize = 11 * sizeof(float);
+	}
+	else if (layout == PosNormSkinTex)
 	{
 		vertexSize = 8 * sizeof(float) + 8 * sizeof(char);
 	}

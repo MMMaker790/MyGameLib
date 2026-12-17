@@ -16,6 +16,7 @@ public:
 	enum Layout
 	{
 		PosNormTex,
+		PosNormSmoothTex,
 		PosNormSkinTex
 	};
 
@@ -40,7 +41,7 @@ public:
 	unsigned int GetNumIndices	() const { return mNumIndices	; }
 	unsigned int GetNumVerts	() const { return mNumVerts		; }
 	Layout GetLayout() const { return mLayout; }
-	std::string GetLayoutName() const { return mLayout == PosNormTex ? "PosNormTex" : "PosNormSkinTex"; }
+	std::string GetLayoutName() const { return mLayout == PosNormTex ? "PosNormTex" : (mLayout == PosNormSmoothTex ? "PosNormSmoothTex" : "PosNormSkinTex"); }
 	static unsigned int GetVertexSize(VertexArray::Layout layout);
 
 private:

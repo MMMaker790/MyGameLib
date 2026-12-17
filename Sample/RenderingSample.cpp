@@ -10,6 +10,7 @@ const int WINDOW_HEIGHT = 600;
 const std::string SAMPLE_MODEL_FLOOR    = "./RenderingSample/SampleFloorModel.json";
 const std::string SAMPLE_MODEL_WALL     = "./RenderingSample/SampleWallModel.json";
 const std::string SAMPLE_MODEL_SKIN     = "./RenderingSample/SampleSkinModel.json";
+const std::string SAMPLE_MODEL_OUTLINE  = "./RenderingSample/SampleOutlineModel.json";
 
 const std::string SAMPLE_SHADER_VERT        = "./RenderingSample/SampleShader.vert";
 const std::string SAMPLE_SHADER_FRAG        = "./RenderingSample/SampleShader.frag";
@@ -255,7 +256,7 @@ bool SetData(Renderer& renderer)
 
     // OutlineModel
     {
-        if (!LoadModel(renderer, SAMPLE_MODEL_WALL, OutlineModel.mID))
+        if (!LoadModel(renderer, SAMPLE_MODEL_OUTLINE, OutlineModel.mID))
         {
             std::cout << "Failed to load model" << std::endl;
             return false;
@@ -390,7 +391,7 @@ void DrawOutline(Renderer& renderer)
     meshDrawInfo.ShaderID = gOutlineShaderID;
     meshDrawInfo.ShaderParams = {
         Renderer::ShaderParameter("uWorldTransform", worldMatrix),
-        Renderer::ShaderParameter("uOutlineWidth", 0.1f),
+        Renderer::ShaderParameter("uOutlineWidth", 0.02f),
         Renderer::ShaderParameter("uResolution", Vector2(static_cast<float>(WINDOW_WIDTH), static_cast<float>(WINDOW_HEIGHT))),
         Renderer::ShaderParameter("uView", renderer.GetViewMatrix()),
         Renderer::ShaderParameter("uProjection", renderer.GetProjMatrix()),

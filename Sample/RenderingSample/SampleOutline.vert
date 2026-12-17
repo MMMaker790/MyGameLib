@@ -2,6 +2,7 @@
 
 layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec3 inNormal;
+layout(location = 3) in vec3 inSmoothNormal;
 
 uniform mat4 uWorldTransform;
 uniform mat4 uViewProj;
@@ -15,11 +16,12 @@ out vec3 fragWorldPos;
 
 void main()
 {
-    vec3 outlinePos = inPosition + inNormal * uOutlineWidth;
-    vec4 pos = vec4(outlinePos, 1.0);
-    pos = pos * uWorldTransform;
-    fragWorldPos = pos.xyz;
-    gl_Position = pos * uViewProj;
+    vec4 worldPos = vec4(inPosition, 1.0) * uWorldTransform;
+    vec3 smoothWorldNormal = normalize(inSmoothNormal * transpose(inverse(mat3(uWorldTransform))));
+    worldPos.xyz += smoothWorldNormal * uOutlineWidth;
 
-    fragNormal = (vec4(inNormal, 0.0) * uWorldTransform).xyz;
+    fragWorldPos = worldPos.xyz;
+    gl_Position = worldPos * uViewProj;
+
+    fragNormal = normalize(inNormal * transpose(inverse(mat3(uWorldTransform))));
 }
