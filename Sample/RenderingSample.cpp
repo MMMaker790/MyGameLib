@@ -255,26 +255,17 @@ bool SetData(Renderer& renderer)
 
     // OutlineModel
     {
-        if (!LoadModel(renderer, SAMPLE_MODEL_SKIN, OutlineModel.mID))
+        if (!LoadModel(renderer, SAMPLE_MODEL_WALL, OutlineModel.mID))
         {
             std::cout << "Failed to load model" << std::endl;
             return false;
         }
 
-        OutlineModel.mPos = Vector3(0.5f, -0.5f, 2.0f);
+        OutlineModel.mPos = Vector3(0.5f, 0.3f, 2.0f);
 
-        // モデル座標系 (up=+Z, front=+X) → レンダラー座標系 (up=+Y, front=-Z) の変換
-        // up(+Z) → up(+X)
-        Quaternion qFront(Vector3::UnitY, -Math::PiOver2);
-        // up(+X) → up(+Y)
-        Quaternion qUp(Vector3::UnitZ, -Math::PiOver2);
-        // Yを軸に反転
-        Quaternion qY180(Vector3::UnitY, Math::Pi);
+        OutlineModel.mRot = Quaternion(Vector3::UnitZ, Math::PiOver2);
 
-        Quaternion qTmp = Quaternion::Concatenate(qFront, qUp);
-        OutlineModel.mRot = Quaternion::Concatenate(qTmp, qY180);
-
-        OutlineModel.mScale = 1.0f;
+        OutlineModel.mScale = 0.2f;
     }
 
     return true;
@@ -304,6 +295,20 @@ void ToggleShader(SDL_Event& event)
 
 void Draw(Renderer& renderer, SDL_Window* window)
 {
+    Vector3 cameraPosition(0.0f, 0.0f, 0.0f);
+    Vector3 cameraTarget(0.0f, 0.0f, 1.0f);
+    Vector3 cameraUp(0.0f, 1.0f, 0.0f);
+    Matrix4 viewMatrix = Matrix4::CreateLookAt(cameraPosition, cameraTarget, cameraUp);
+    float fov = Math::ToRadians(45.0f); // ラジアンに変換
+    float nearPlane = 0.1f;
+    float farPlane = 100.0f;
+    Matrix4 projectionMatrix = Matrix4::CreatePerspectiveFOV(
+        fov, 
+        static_cast<float>(WINDOW_WIDTH), 
+        static_cast<float>(WINDOW_HEIGHT), 
+        nearPlane, 
+        farPlane);
+
     DrawModel(renderer);
     DrawOutline(renderer);
     if (gEnableSepia)
@@ -319,19 +324,6 @@ void Draw(Renderer& renderer, SDL_Window* window)
         DrawUnderWater(renderer);
     }
 
-    Vector3 cameraPosition(0.0f, 0.0f, 0.0f);
-    Vector3 cameraTarget(0.0f, 0.0f, 1.0f);
-    Vector3 cameraUp(0.0f, 1.0f, 0.0f);
-    Matrix4 viewMatrix = Matrix4::CreateLookAt(cameraPosition, cameraTarget, cameraUp);
-    float fov = Math::ToRadians(45.0f); // ラジアンに変換
-    float nearPlane = 0.1f;
-    float farPlane = 100.0f;
-    Matrix4 projectionMatrix = Matrix4::CreatePerspectiveFOV(
-        fov, 
-        static_cast<float>(WINDOW_WIDTH), 
-        static_cast<float>(WINDOW_HEIGHT), 
-        nearPlane, 
-        farPlane);
     renderer.DrawScene(viewMatrix, projectionMatrix);
 
     renderer.Draw(window);
@@ -357,6 +349,7 @@ void DrawModel(Renderer& renderer)
 
     // Floor
     meshDrawInfo.MeshID = FloorModel.mID;
+    meshDrawInfo.ShaderID = gMeshShaderID;
     rotMatrix = Matrix4::CreateFromQuaternion(FloorModel.mRot);
     worldMatrix = Matrix4::CreateScale(FloorModel.mScale);
     worldMatrix *= rotMatrix;
@@ -370,6 +363,7 @@ void DrawModel(Renderer& renderer)
     for (const auto& wall : WallModel)
     {
         meshDrawInfo.MeshID = wall.mID;
+        meshDrawInfo.ShaderID = gMeshShaderID;
         worldMatrix = Matrix4::CreateScale(wall.mScale);
         worldMatrix *= Matrix4::CreateFromQuaternion(wall.mRot);
         worldMatrix *= Matrix4::CreateTranslation(wall.mPos);
@@ -396,8 +390,15 @@ void DrawOutline(Renderer& renderer)
     meshDrawInfo.ShaderID = gOutlineShaderID;
     meshDrawInfo.ShaderParams = {
         Renderer::ShaderParameter("uWorldTransform", worldMatrix),
-        Renderer::ShaderParameter("uOutlineWidth", 1.0f),
+        Renderer::ShaderParameter("uOutlineWidth", 0.1f),
+        Renderer::ShaderParameter("uResolution", Vector2(static_cast<float>(WINDOW_WIDTH), static_cast<float>(WINDOW_HEIGHT))),
+        Renderer::ShaderParameter("uView", renderer.GetViewMatrix()),
+        Renderer::ShaderParameter("uProjection", renderer.GetProjMatrix()),
     };
+    renderer.DrawMesh(meshDrawInfo);
+
+    meshDrawInfo.RenderState.CullMode = Renderer::CullMode::Back; // カリングを元に戻す
+    meshDrawInfo.ShaderID = gMeshShaderID;
     renderer.DrawMesh(meshDrawInfo);
 }
 

@@ -619,18 +619,13 @@ void OpenGLRendererBackend::DrawMesh(
             glDepthMask(GL_FALSE);
         }
 
-        // 埋め込みシェーダーを使用してGバッファ用シェーダを取得
-        ResourceID gBufferShaderID;
-        if (!GetEmbeddedShader("GBuffer", kSampleShaderVert, kGBufferFrag, gBufferShaderID))
+        // meshDrawInfo.ShaderID に設定されたシェーダーを使用
+        auto shaderIter = mShaders.find(meshDrawInfo.ShaderID);
+        if (shaderIter == mShaders.end())
         {
             continue;
         }
-        auto gBufferShaderIter = mShaders.find(gBufferShaderID);
-        if (gBufferShaderIter == mShaders.end())
-        {
-            continue;
-        }
-        Shader &shader = gBufferShaderIter->second;
+        Shader &shader = shaderIter->second;
         shader.SetActive();
 
         // シェーダーパラメータの設定
